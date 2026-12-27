@@ -1,0 +1,13 @@
+{
+  "name": "workpartner-2-desktop-builder",
+  "version": "1.0.0",
+  "description": "Public GitHub Actions desktop packaging shell for private desktop sources with end-to-end encrypted artifacts.",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  }
+}

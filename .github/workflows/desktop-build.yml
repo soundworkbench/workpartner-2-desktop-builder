@@ -1,0 +1,152 @@
+name: Desktop build
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Build target platform
+        type: choice
+        default: both
+        options:
+          - both
+          - mac
+          - win
+      source_ref:
+        description: Branch, tag or commit SHA in the private source repository
+        type: string
+        default: main
+      source_subdir:
+        description: Optional relative subdirectory inside the private source repository (defaults to DESKTOP_SOURCE_SUBDIR secret)
+        type: string
+        default: ''
+      mac_sign_mode:
+        description: macOS signing and notarization mode
+        type: choice
+        default: auto
+        options:
+          - auto
+          - require_notary
+          - unsigned
+
+permissions:
+  contents: read
+
+jobs:
+  build-mac:
+    if: inputs.target == 'mac' || inputs.target == 'both'
+    runs-on: macos-15
+    environment: release
+    timeout-minutes: 45
+    env:
+      BUILD_TARGET: mac
+      SOURCE_REF: ${{ inputs.source_ref }}
+      SOURCE_SUBDIR: ${{ inputs.source_subdir }}
+      MAC_SIGN_MODE: ${{ inputs.mac_sign_mode }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: '22'
+      - name: Validate inputs and required secrets
+        run: node scripts/builder.mjs preflight
+        env:
+          DESKTOP_SOURCE_REPO: ${{ secrets.DESKTOP_SOURCE_REPO }}
+          DESKTOP_SOURCE_DEPLOY_KEY: ${{ secrets.DESKTOP_SOURCE_DEPLOY_KEY }}
+          DESKTOP_SOURCE_SUBDIR: ${{ secrets.DESKTOP_SOURCE_SUBDIR }}
+          DESKTOP_ARTIFACT_PASSPHRASE: ${{ secrets.DESKTOP_ARTIFACT_PASSPHRASE }}
+          MAC_CERT_P12_BASE64: ${{ secrets.MAC_CERT_P12_BASE64 }}
+          MAC_CERT_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+          APPLE_API_KEY_P8_BASE64: ${{ secrets.APPLE_API_KEY_P8_BASE64 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+      - name: Fetch private source
+        run: node scripts/builder.mjs checkout
+        env:
+          DESKTOP_SOURCE_REPO: ${{ secrets.DESKTOP_SOURCE_REPO }}
+          DESKTOP_SOURCE_DEPLOY_KEY: ${{ secrets.DESKTOP_SOURCE_DEPLOY_KEY }}
+          DESKTOP_SOURCE_SUBDIR: ${{ secrets.DESKTOP_SOURCE_SUBDIR }}
+      - name: Install dependencies
+        run: node scripts/builder.mjs install
+      - name: Run unit tests
+        run: node scripts/builder.mjs test
+      - name: Build macOS package
+        run: node scripts/builder.mjs build
+        env:
+          MAC_CERT_P12_BASE64: ${{ secrets.MAC_CERT_P12_BASE64 }}
+          MAC_CERT_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+          APPLE_API_KEY_P8_BASE64: ${{ secrets.APPLE_API_KEY_P8_BASE64 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+      - name: Encrypt and stage artifact
+        run: node scripts/builder.mjs artifact
+        env:
+          DESKTOP_ARTIFACT_PASSPHRASE: ${{ secrets.DESKTOP_ARTIFACT_PASSPHRASE }}
+      - name: Clean up temporary keychain, keys and private source
+        if: always()
+        run: node scripts/builder.mjs cleanup
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: desktop-mac-arm64
+          path: upload/
+          if-no-files-found: error
+          retention-days: 3
+
+  build-win:
+    if: inputs.target == 'win' || inputs.target == 'both'
+    runs-on: windows-latest
+    environment: release
+    timeout-minutes: 45
+    env:
+      BUILD_TARGET: win
+      SOURCE_REF: ${{ inputs.source_ref }}
+      SOURCE_SUBDIR: ${{ inputs.source_subdir }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: '22'
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+      - name: Validate inputs and required secrets
+        run: node scripts/builder.mjs preflight
+        env:
+          DESKTOP_SOURCE_REPO: ${{ secrets.DESKTOP_SOURCE_REPO }}
+          DESKTOP_SOURCE_DEPLOY_KEY: ${{ secrets.DESKTOP_SOURCE_DEPLOY_KEY }}
+          DESKTOP_SOURCE_SUBDIR: ${{ secrets.DESKTOP_SOURCE_SUBDIR }}
+          DESKTOP_ARTIFACT_PASSPHRASE: ${{ secrets.DESKTOP_ARTIFACT_PASSPHRASE }}
+      - name: Fetch private source
+        run: node scripts/builder.mjs checkout
+        env:
+          DESKTOP_SOURCE_REPO: ${{ secrets.DESKTOP_SOURCE_REPO }}
+          DESKTOP_SOURCE_DEPLOY_KEY: ${{ secrets.DESKTOP_SOURCE_DEPLOY_KEY }}
+          DESKTOP_SOURCE_SUBDIR: ${{ secrets.DESKTOP_SOURCE_SUBDIR }}
+      - name: Install dependencies
+        run: node scripts/builder.mjs install
+      - name: Run unit tests
+        run: node scripts/builder.mjs test
+      - name: Build Windows package
+        run: node scripts/builder.mjs build
+      - name: Encrypt and stage artifact
+        run: node scripts/builder.mjs artifact
+        env:
+          DESKTOP_ARTIFACT_PASSPHRASE: ${{ secrets.DESKTOP_ARTIFACT_PASSPHRASE }}
+      - name: Clean up temporary keys and private source
+        if: always()
+        run: node scripts/builder.mjs cleanup
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: desktop-win-x64
+          path: upload/
+          if-no-files-found: error
+          retention-days: 3

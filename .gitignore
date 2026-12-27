@@ -1,0 +1,8 @@
+node_modules/
+upload/
+.DS_Store
+*.tar
+*.tar.enc
+*.p12
+*.p8
+*.keychain-db
