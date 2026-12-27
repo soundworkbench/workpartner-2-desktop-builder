@@ -135,7 +135,7 @@ export async function checkoutPrivateSource(
       run('git', ['init', '--quiet', checkout], { env: gitEnv });
       run('git', ['-C', checkout, 'remote', 'add', 'origin', '--', repo], { env: gitEnv });
       run('git', ['-C', checkout, 'fetch', '--quiet', '--depth', '1', '--no-tags', 'origin', '--', sourceRef], { env: gitEnv });
-      run('git', ['-C', checkout, 'checkout', '--quiet', '--detach', 'FETCH_HEAD'], { env: gitEnv });
+      run('git', ['-C', checkout, '-c', 'core.autocrlf=false', 'checkout', '--quiet', '--detach', 'FETCH_HEAD'], { env: gitEnv });
     } finally {
       // Remove deploy key and known-hosts immediately after fetch/checkout.
       const cleanResults = await Promise.allSettled([
