@@ -201,11 +201,14 @@ export async function runSourceTests(
     throw new Error('SUBDIR_FAILED');
   }
   const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+  const testEnv = process.platform === 'win32'
+    ? childEnvironment({ npm_config_script_shell: resolveGitBash() })
+    : childEnvironment();
   try {
     run(npm, ['test'], {
       cwd: appDir,
       shell: process.platform === 'win32',
-      env: childEnvironment(),
+      env: testEnv,
     });
   } catch {
     throw new Error('TEST_FAILED');
@@ -255,10 +258,14 @@ export async function buildDesktop(
   }
 
   // Windows target: invoke scripts/package-win.sh via Git Bash with sanitized env.
+  const gitBash = resolveGitBash();
   try {
-    run(resolveGitBash(), ['scripts/package-win.sh'], {
+    run(gitBash, ['scripts/package-win.sh'], {
       cwd: appDir,
-      env: childEnvironment({ CSC_IDENTITY_AUTO_DISCOVERY: 'false' }, env),
+      env: childEnvironment({
+        CSC_IDENTITY_AUTO_DISCOVERY: 'false',
+        npm_config_script_shell: gitBash,
+      }, env),
     });
   } catch {
     throw new Error('BUILD_FAILED');
