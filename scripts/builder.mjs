@@ -300,8 +300,10 @@ export async function runWindowsE2e(
       cwd: appDir,
       env: childEnvironment({}, env),
     });
-  } catch {
-    throw new Error('E2E_FAILED');
+  } catch (err) {
+    const wrapped = new Error('E2E_FAILED');
+    if (Number.isInteger(err?.status)) wrapped.exitCode = err.status;
+    throw wrapped;
   }
 }
 
@@ -441,7 +443,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     else throw new Error('PREFLIGHT_FAILED');
   } catch (error) {
     const phase = KNOWN_PHASES.has(error.message) ? error.message : (mode === 'preflight' ? 'PREFLIGHT_FAILED' : 'FAILED');
-    console.error(`Desktop builder ${phase}; verify inputs, environment secrets and build prerequisites.`);
+    const codeTag = phase === 'E2E_FAILED' && Number.isInteger(error.exitCode) ? ` (code=${error.exitCode})` : '';
+    console.error(`Desktop builder ${phase}${codeTag}; verify inputs, environment secrets and build prerequisites.`);
     process.exitCode = 1;
   }
 }

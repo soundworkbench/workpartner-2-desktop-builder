@@ -43,6 +43,7 @@ export function quietRun(command, args, options = {}) {
     const stderr = String(failure?.stderr ?? '');
     const error = new Error('Desktop subprocess failed');
     error.reason = DIAGNOSTICS.find(([needle]) => stderr.includes(needle))?.[1] ?? 'UNKNOWN';
+    if (Number.isInteger(failure?.status)) error.status = failure.status;
     throw error;
   }
 }
