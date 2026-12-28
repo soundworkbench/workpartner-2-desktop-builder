@@ -137,6 +137,8 @@ jobs:
         run: node scripts/builder.mjs test
       - name: Build Windows package
         run: node scripts/builder.mjs build
+      - name: Run Windows installer and auto-updater E2E test
+        run: node scripts/builder.mjs e2e-win
       - name: Encrypt and stage artifact
         run: node scripts/builder.mjs artifact
         env:

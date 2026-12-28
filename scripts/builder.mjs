@@ -36,6 +36,7 @@ const KNOWN_PHASES = new Set([
   'CERT_IMPORT_FAILED',
   'NOTARY_PROFILE_FAILED',
   'BUILD_FAILED',
+  'E2E_FAILED',
   'NOTARY_VERIFY_FAILED',
   'ARTIFACT_FAILED',
   'CLEANUP_FAILED',
@@ -272,6 +273,38 @@ export async function buildDesktop(
   }
 }
 
+export async function runWindowsE2e(
+  workspace,
+  env = process.env,
+  runnerTemp = env.RUNNER_TEMP ?? process.env.RUNNER_TEMP,
+  run = quietRun,
+) {
+  const privateDir = privateDirectory(workspace, runnerTemp);
+  let appDir;
+  try {
+    appDir = await readAppDirectory(privateDir);
+  } catch {
+    throw new Error('SUBDIR_FAILED');
+  }
+  const e2eScript = join(appDir, 'test', 'win-e2e-installer.mjs');
+  try {
+    const info = await lstat(e2eScript);
+    if (info.isSymbolicLink() || !info.isFile()) {
+      throw new Error('E2E_FAILED');
+    }
+  } catch {
+    return;
+  }
+  try {
+    run(process.execPath, ['test/win-e2e-installer.mjs'], {
+      cwd: appDir,
+      env: childEnvironment({}, env),
+    });
+  } catch {
+    throw new Error('E2E_FAILED');
+  }
+}
+
 export async function collectArtifacts(distDir, target) {
   if (!Object.hasOwn(TARGETS, target)) {
     throw new Error('Invalid build target');
@@ -402,6 +435,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     else if (mode === 'install') await installDependencies(workspace);
     else if (mode === 'test') await runSourceTests(workspace);
     else if (mode === 'build') await buildDesktop(workspace, target);
+    else if (mode === 'e2e-win') await runWindowsE2e(workspace);
     else if (mode === 'artifact') await prepareArtifact(workspace, target);
     else if (mode === 'cleanup') await cleanup(workspace);
     else throw new Error('PREFLIGHT_FAILED');
